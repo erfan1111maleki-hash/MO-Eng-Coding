@@ -1,0 +1,37 @@
+name: Build Windows App
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract project zip (only if you uploaded the zip)
+        shell: pwsh
+        run: |
+          if ((Test-Path MO-Eng-Coding.zip) -and -not (Test-Path package.json)) {
+            Expand-Archive -Path MO-Eng-Coding.zip -DestinationPath . -Force
+          }
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install
+        run: npm install
+
+      - name: Build Windows installer and portable exe
+        run: npm run dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MO-Eng-Coding-Windows
+          path: |
+            dist/*.exe
