@@ -13,25 +13,38 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Extract project zip (only if you uploaded the zip)
+      - name: Locate project
+        id: loc
         shell: pwsh
         run: |
-          if ((Test-Path MO-Eng-Coding.zip) -and -not (Test-Path package.json)) {
-            Expand-Archive -Path MO-Eng-Coding.zip -DestinationPath . -Force
+          if (-not (Test-Path package.json)) {
+            Get-ChildItem -Filter *.zip | ForEach-Object {
+              Expand-Archive -Path $_.FullName -DestinationPath _proj -Force
+            }
           }
+          $pj = Get-ChildItem -Path . -Recurse -Filter package.json -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -notmatch 'node_modules' } | Select-Object -First 1
+          if (-not $pj) {
+            Write-Host "Files found in repo:"
+            Get-ChildItem -Recurse -Depth 2 | ForEach-Object { Write-Host $_.FullName }
+            throw "package.json not found - upload MO-Eng-Coding.zip or the project files"
+          }
+          Write-Host "Project folder: $($pj.DirectoryName)"
+          "dir=$($pj.DirectoryName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
       - uses: actions/setup-node@v4
         with:
           node-version: 20
 
       - name: Install
+        working-directory: ${{ steps.loc.outputs.dir }}
         run: npm install
 
       - name: Build Windows installer and portable exe
+        working-directory: ${{ steps.loc.outputs.dir }}
         run: npm run dist
 
       - uses: actions/upload-artifact@v4
         with:
           name: MO-Eng-Coding-Windows
-          path: |
-            dist/*.exe
+          path: ${{ steps.loc.outputs.dir }}/dist/*.exe
